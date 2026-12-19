@@ -1,0 +1,215 @@
+.insights {
+  container-type: inline-size;
+  width: 100%;
+  color: var(--ink);
+  font-size: 14px;
+}
+.insights .insights-content {
+  margin: auto;
+  max-width: 980px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+}
+.insights .ins-toolbar,
+.insights .ins-row,
+.insights .ins-examples {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.insights .ins-toolbar {
+  justify-content: space-between;
+  gap: 12px;
+}
+.insights h3 {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  color: var(--ink);
+  font-size: 17px;
+  font-weight: 750;
+  letter-spacing: -0.35px;
+  margin: 0;
+}
+.insights p,
+.insights .ins-toolbar span,
+.insights .ins-kpis span {
+  color: var(--muted);
+  line-height: 1.55;
+  font-size: 13px;
+  margin: 0;
+}
+.insights [role='alert'] {
+  color: #d65d33;
+}
+.insights .ins-block {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  padding: 22px;
+  border-radius: 18px;
+}
+.insights button,
+.insights select {
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+  border-radius: 13px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  padding: 8px 13px;
+  cursor: pointer;
+  min-height: 38px;
+}
+.insights button:hover:not(:disabled) {
+  background: var(--soft);
+}
+.insights button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.insights button[aria-pressed='true'],
+.insights button.ins-action {
+  background: #047857;
+  color: white;
+  border-color: #047857;
+}
+.insights button[aria-pressed='true']:hover:not(:disabled),
+.insights button.ins-action:hover:not(:disabled) {
+  background: #065f46;
+}
+.insights .ins-kpis {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 12px;
+  border-radius: 18px;
+  background: var(--soft);
+  padding: 22px;
+}
+.insights .ins-kpis span,
+.insights .ins-row span {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  font-weight: 550;
+}
+.insights .ins-kpis b {
+  display: block;
+  margin-top: 6px;
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: -1px;
+  line-height: 1.25;
+}
+.insights .ins-row i {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.insights i.ins-sent {
+  background: #7dd5b3;
+}
+.insights button.ins-dist {
+  display: grid;
+  grid-template-columns: minmax(110px, 24%) 1fr 44px 16px;
+  gap: 10px;
+  padding: 6px 8px;
+  background: none;
+  border: 0;
+  text-align: left;
+}
+.insights .ins-dist[aria-expanded='true'] {
+  background: var(--soft);
+}
+.insights .ins-dist[aria-expanded='true'] svg {
+  transform: rotate(90deg);
+}
+.insights .ins-dist b {
+  text-align: right;
+}
+.insights .ins-dist span {
+  background: var(--line);
+  border-radius: 10px;
+}
+.insights .ins-dist i {
+  display: block;
+  height: 8px;
+  border-radius: 10px;
+  background: var(--accent);
+}
+.insights .ins-items {
+  max-height: 240px;
+  overflow-y: auto;
+}
+.insights .ins-items > * {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0;
+  width: 100%;
+  border: none;
+  border-radius: 0;
+  padding: 10px 4px;
+  font-size: 13px;
+  font-weight: 500;
+  text-align: left;
+  border-top: 1px solid var(--line);
+}
+.insights .ins-items svg {
+  flex: none;
+}
+.insights .ins-items,
+.insights .ins-dist strong,
+.insights .ins-rule {
+  overflow-wrap: anywhere;
+}
+.insights .ins-rule {
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+}
+.insights form textarea {
+  resize: vertical;
+  color: var(--ink);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  padding: 14px;
+  border-radius: 13px;
+  width: 100%;
+  box-sizing: border-box;
+  font-size: 14px;
+  margin-bottom: 12px;
+}
+.insights button.ins-action {
+  min-height: 42px;
+  padding: 10px 16px;
+}
+.insights .ins-items + button.ins-action {
+  margin-top: 12px;
+}
+@container (max-width:600px) {
+  .insights .ins-kpis {
+    grid-template-columns: 1fr 1fr;
+    gap: 18px;
+  }
+  .insights .ins-kpis b {
+    font-size: 24px;
+  }
+  .insights .ins-block,
+  .insights .ins-kpis {
+    padding: 16px;
+  }
+  .insights button.ins-dist {
+    gap: 6px;
+    grid-template-columns: minmax(90px, 40%) 1fr 34px 14px;
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Inbox Intel",
+  "version": "0.1.0",
+  "identifier": "com.sagarraghav.inboxintel",
+  "build": {
+    "beforeBuildCommand": "node build.mjs",
+    "beforeDevCommand": "node build.mjs --dev",
+    "frontendDist": "../desktop/loader"
+  },
+  "app": {
+    "windows": [],
+    "security": {
+      "csp": "default-src 'self'; frame-ancestors 'none'; object-src 'none'; style-src 'self' 'unsafe-inline'"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"]
+  }
+}

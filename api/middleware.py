@@ -23,15 +23,13 @@ class RequestLoggingMiddleware(BaseHTTPMiddleware):
         start_time = time.perf_counter()
         method = request.method
         path = request.url.path
-        query = str(request.url.query) if request.url.query else ""
         client = request.client.host if request.client else "unknown"
 
         # Log incoming request
         logger.info(
-            "→ {} {} {} from {}",
+            "→ {} {} from {}",
             method,
             path,
-            f"?{query}" if query else "",
             client,
         )
 

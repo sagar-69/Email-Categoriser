@@ -1,0 +1,13 @@
+{
+  "name": "inbox-intel-desktop",
+  "private": true,
+  "version": "0.1.0",
+  "scripts": {
+    "build": "cd .. && tauri build --config desktop/release.json",
+    "dev": "cd .. && tauri dev",
+    "icons": "cd .. && tauri icon desktop/icon.svg --output src-tauri/icons"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "2.12.2"
+  }
+}

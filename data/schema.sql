@@ -1,5 +1,5 @@
 CREATE TABLE IF NOT EXISTS emails (
-    id                TEXT PRIMARY KEY,
+    id                TEXT NOT NULL,
     thread_id         TEXT,
     subject           TEXT,
     sender            TEXT,
@@ -22,7 +22,13 @@ CREATE TABLE IF NOT EXISTS emails (
     classification_mode  TEXT DEFAULT 'standard',
     hr_reasoning         TEXT,
     is_read              INTEGER DEFAULT 0,
-    owner_email          TEXT
+    owner_email          TEXT NOT NULL DEFAULT '',
+    body                 TEXT,
+    recipient            TEXT,
+    is_sent              INTEGER DEFAULT 0,
+    labels               TEXT,
+    unsubscribe_header   TEXT,
+    PRIMARY KEY(owner_email, id)
 );
 
 CREATE INDEX IF NOT EXISTS idx_email_type ON emails(email_type_label);
@@ -62,4 +68,3 @@ CREATE TABLE IF NOT EXISTS sent_replies (
     sent_at     TEXT DEFAULT (datetime('now')),
     owner_email TEXT
 );
-

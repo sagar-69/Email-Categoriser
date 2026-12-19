@@ -1,5 +1,6 @@
 """Unit tests for the classification pipeline nodes (pipeline/nodes.py)."""
 
+import json
 import pytest
 from unittest.mock import patch, MagicMock
 from pipeline.nodes import parse_node, classify_node, _sanitize_text
@@ -81,6 +82,45 @@ class TestParseNode:
 
 class TestClassifyNode:
     """Tests for the classify_node function."""
+
+    @pytest.mark.parametrize("kind, expected", [
+        ("MARKETING", "FYI"), ("SPAM", "FYI"), ("SUPPORT", "AWAITING_REPLY"),
+    ])
+    @patch("pipeline.local_qa._post")
+    def test_uses_constrained_labels_and_rejects_broadcast_followups(self, post, kind, expected):
+        post.side_effect = [
+            {"details": {"family": "llama"}},
+            {"message": {"content": json.dumps({
+                "email_type": kind, "action": "AWAITING_REPLY", "department": "EXTERNAL_CLIENT",
+                "priority": "STANDARD", "reason": "The sender promised a reply.",
+            })}},
+        ]
+        result = classify_node(make_state(prompt="Example"))
+        assert result["status"] == "classified"
+        assert result["action_label"] == expected
+        assert post.call_args_list[0].args == ("show",)
+        assert post.call_args.args == ("chat",)
+        schema = post.call_args.kwargs["format"]
+        assert set(schema["required"]) == {"email_type", "action", "priority", "department", "reason"}
+        assert schema["additionalProperties"] is False
+        assert kind in schema["properties"]["email_type"]["enum"]
+
+    @pytest.mark.parametrize("invalid", [
+        {"email_type": None}, {"action": ""}, {"priority": 7}, {"reason": "  "},
+    ])
+    @patch("pipeline.nodes.ollama_client.chat")
+    def test_incomplete_labels_retry_instead_of_silently_defaulting(self, chat, invalid):
+        labels = dict(email_type="GENERAL", action="REFERENCE", department="FINANCE",
+                      priority="STANDARD", reason="A receipt.")
+        chat.return_value = {"message": {"content": json.dumps({**labels, **invalid})}}
+        assert classify_node(make_state(prompt="Test")) == {"status": "pending", "retry_count": 1}
+
+    @patch("pipeline.local_qa._post")
+    def test_plain_chat_does_not_use_classification_format(self, post):
+        from pipeline.local_qa import chat
+        post.side_effect = [{"details": {}}, {"message": {"content": "Thank you."}}]
+        chat(model="llama3.2:1b", messages=[], options={})
+        assert "format" not in post.call_args.kwargs
 
     @patch("pipeline.nodes.ollama_client.chat")
     def test_classify_success(self, mock_chat):

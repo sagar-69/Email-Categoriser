@@ -41,32 +41,24 @@ def _conn() -> sqlite3.Connection:
 
 def init_db() -> None:
     """Create tables if they do not exist. Safe to call multiple times."""
-    # First, ensure the base table exists (minimal schema)
+    schema = SCHEMA_PATH.read_text()
     with _conn() as con:
-        con.execute("""
-            CREATE TABLE IF NOT EXISTS emails (
-                id                TEXT PRIMARY KEY,
-                thread_id         TEXT,
-                subject           TEXT,
-                sender            TEXT,
-                sender_email      TEXT,
-                snippet           TEXT,
-                received_at       TEXT,
-                email_type_label  TEXT,
-                action_label      TEXT,
-                dept_label        TEXT,
-                priority_label    TEXT,
-                reason            TEXT,
-                classified_at     TEXT,
-                retry_count       INTEGER DEFAULT 0,
-                status            TEXT DEFAULT 'classified'
-            )
-        """)
-    # Then migrate to add any new columns (idempotent)
-    migrate_hr_columns()
-    # Finally, run the full schema script for indexes etc.
-    with _conn() as con:
-        con.executescript(SCHEMA_PATH.read_text())
+        con.execute("BEGIN IMMEDIATE")
+        cols = list(con.execute("PRAGMA table_info(emails)"))
+        if cols and [c[1] for c in cols if c[5]] == ["id"]:
+            # Preserve all old rows and indexes, including pre-HR databases.
+            con.execute("ALTER TABLE emails RENAME TO legacy_inbox_emails")
+            con.execute(schema.split(";")[0])
+            names = [c[1] for c in cols]
+            for name, kind in ((c[1], c[2]) for c in cols):
+                if name not in {c[1] for c in con.execute("PRAGMA table_info(emails)")}:
+                    con.execute(f'ALTER TABLE emails ADD COLUMN "{name}" {kind}')
+            fields = ", ".join(f'"{n}"' for n in names)
+            values = fields.replace('"owner_email"', "COALESCE(owner_email, '')")
+            con.execute(f"INSERT INTO emails ({fields}) SELECT {values} FROM legacy_inbox_emails")
+            con.execute("DROP TABLE legacy_inbox_emails")
+        con.executescript(schema)
+    _invalidate_cache()
     logger.info("Database initialised at {}", DB_PATH)
 
 
@@ -106,10 +98,13 @@ def upsert_email(record: dict) -> None:
     Insert or replace a classified email record.
     record must contain all columns from schema.sql.
     """
+    record = dict(record, owner_email=record.get("owner_email") or "")
     record.setdefault("classified_at", datetime.now(timezone.utc).isoformat())
     cols = ", ".join(record.keys())
     placeholders = ", ".join(["?"] * len(record))
-    sql = f"INSERT OR REPLACE INTO emails ({cols}) VALUES ({placeholders})"
+    changes = ", ".join(f"{k}=excluded.{k}" for k in record if k not in {"owner_email","id"})
+    sql = (f"INSERT INTO emails ({cols}) VALUES ({placeholders}) "
+           f"ON CONFLICT(owner_email,id) DO UPDATE SET {changes}")
     with _conn() as con:
         con.execute(sql, list(record.values()))
     _invalidate_cache()
@@ -135,10 +130,15 @@ def bulk_upsert(records: list[dict]) -> None:
     logger.info("Upserted {} email records.", len(records))
 
 
-def mark_as_read(email_id: str) -> bool:
+def mark_as_read(email_id: str, owner_email: str | None = None) -> bool:
     """Mark a single email as read. Returns True if a row was updated."""
     with _conn() as con:
-        cur = con.execute("UPDATE emails SET is_read = 1 WHERE id = ?", (email_id,))
+        if owner_email is None:  # Compatibility for the single-account CLI.
+            owners = con.execute("SELECT owner_email FROM emails WHERE id=?", (email_id,)).fetchall()
+            if len(owners) != 1:
+                return False
+            owner_email = owners[0][0]
+        cur = con.execute("UPDATE emails SET is_read = 1 WHERE id = ? AND owner_email = ?", (email_id, owner_email))
         updated = cur.rowcount > 0
     if updated:
         logger.debug("Marked email {} as read.", email_id)
@@ -303,7 +303,7 @@ def get_hr_stats(owner_email: str | None = None) -> dict:
 def load_hr_unclassified_ids(owner_email: str | None = None) -> set[str]:
     """Return IDs of emails not yet HR-classified."""
     with _conn() as con:
-        sql = "SELECT id FROM emails WHERE classification_mode != 'hr' OR classification_mode IS NULL"
+        sql = "SELECT id FROM emails WHERE (classification_mode != 'hr' OR classification_mode IS NULL)"
         params = []
         if owner_email:
             sql += " AND owner_email = ?"
@@ -399,6 +399,15 @@ def get_due_pending_sends() -> list[dict]:
             (now,),
         )
         return [dict(row) for row in cur.fetchall()]
+
+
+def claim_pending_send(queue_id: int) -> bool:
+    """Atomically exclude cancelled or already claimed drafts, even across processes."""
+    with _conn() as con:
+        return con.execute(
+            "UPDATE pending_sends SET status='sending' WHERE id=? AND status='scheduled' AND scheduled_send_at<=?",
+            (queue_id, datetime.now(timezone.utc).isoformat()),
+        ).rowcount == 1
 
 
 def mark_pending_send(queue_id: int, status: str) -> None:

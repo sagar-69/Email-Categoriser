@@ -8,7 +8,7 @@ Each node receives an EmailState and returns a partial state update dict.
 import json
 import re
 from loguru import logger
-import ollama as ollama_client
+from pipeline import local_qa as ollama_client
 
 from config.settings import OLLAMA_MODEL, OLLAMA_TIMEOUT, CLASSIFICATION_RETRIES
 from pipeline.hr_keywords import keyword_classify, VALID_HR_CATEGORIES
@@ -101,7 +101,7 @@ def hr_parse_node(state: dict) -> dict:
     Sets: hr_prompt, keyword pre-filter results in state
     """
     subject = state.get("subject", "")
-    body = state.get("body_preview", "") or state.get("snippet", "")
+    body = (state.get("body") or state.get("body_preview") or state.get("snippet", ""))[:6000]
 
     # Run keyword pre-filter
     kw_result = keyword_classify(subject, body)
@@ -150,7 +150,7 @@ def hr_classify_node(state: dict) -> dict:
         )
 
         raw = response["message"]["content"].strip()
-        logger.debug("hr_classify_node: raw response = {}", raw[:200])
+
 
         # Strip markdown fences if model wraps in ```json ... ```
         cleaned = re.sub(r"^```json\s*|```$", "", raw, flags=re.MULTILINE).strip()

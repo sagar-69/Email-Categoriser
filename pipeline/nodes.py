@@ -8,14 +8,32 @@ Nodes must be pure: they receive state, return updates, no side effects.
 import json
 import re
 from loguru import logger
-import ollama as ollama_client
+from pipeline import local_qa as ollama_client
 
 from config.settings import (
-    OLLAMA_MODEL, OLLAMA_TIMEOUT, CLASSIFICATION_RETRIES,
+    OLLAMA_MODEL, CLASSIFICATION_RETRIES,
     EmailTypeLabel, ActionLabel, DepartmentLabel, PriorityLabel
 )
 from pipeline.state import EmailState
 from pipeline.prompts import CLASSIFICATION_SYSTEM_PROMPT, build_classification_prompt
+
+
+_LABELS = {
+    "email_type": EmailTypeLabel,
+    "action": ActionLabel,
+    "department": DepartmentLabel,
+    "priority": PriorityLabel,
+}
+_CLASSIFICATION_SCHEMA = {
+    "type": "object",
+    "properties": {
+        **{key: {"type": "string", "enum": [member.value for member in enum]}
+           for key, enum in _LABELS.items()},
+        "reason": {"type": "string"},
+    },
+    "required": [*_LABELS, "reason"],
+    "additionalProperties": False,
+}
 
 
 # ── Input sanitization ────────────────────────────────────────────────────────
@@ -51,7 +69,7 @@ def parse_node(state: EmailState) -> dict:
     prompt = build_classification_prompt(
         subject=_sanitize_text(state["subject"]),
         sender=_sanitize_text(f"{state['sender']} <{state['sender_email']}>"),
-        snippet=_sanitize_text(state["snippet"]),
+        snippet=_sanitize_text((state.get("body") or state.get("body_preview") or state["snippet"])[:6000]),
     )
     logger.debug("parse_node: built prompt for email {}", state["id"])
     return {"prompt": prompt, "status": "pending"}
@@ -76,25 +94,29 @@ def classify_node(state: EmailState) -> dict:
                 {"role": "user",   "content": state["prompt"]},
             ],
             options={"temperature": 0.1, "num_predict": 256},
+            schema=_CLASSIFICATION_SCHEMA,
         )
 
         raw = response["message"]["content"].strip()
-        logger.debug("classify_node: raw response = {}", raw[:200])
+
 
         # Strip markdown fences if model wraps in ```json ... ```
         cleaned = re.sub(r"^```json\s*|```$", "", raw, flags=re.MULTILINE).strip()
         parsed = json.loads(cleaned)
 
-        # Validate enum values with safe fallbacks if LLM returns null
-        email_type = (parsed.get("email_type") or "GENERAL").upper()
-        action     = (parsed.get("action") or "FYI").upper()
-        dept       = (parsed.get("department") or "INTERNAL_PROJECT").upper()
-        priority   = (parsed.get("priority") or "STANDARD").upper()
-
-        assert email_type in EmailTypeLabel.__members__, f"Invalid email_type: {email_type}"
-        assert action     in ActionLabel.__members__,    f"Invalid action: {action}"
-        assert dept       in DepartmentLabel.__members__, f"Invalid dept: {dept}"
-        assert priority   in PriorityLabel.__members__,  f"Invalid priority: {priority}"
+        # Validate even when a model ignores structured output constraints.
+        email_type = EmailTypeLabel(parsed["email_type"].upper()).value
+        action = ActionLabel(parsed["action"].upper()).value
+        dept = DepartmentLabel(parsed["department"].upper()).value
+        priority = PriorityLabel(parsed["priority"].upper()).value
+        reason = parsed["reason"].strip()
+        if not reason:
+            raise ValueError("Missing classification explanation")
+        if email_type in {"MARKETING", "SPAM"} and action == "AWAITING_REPLY":
+            # Receiving a broadcast is not evidence that the user requested a reply.
+            # Actual sent requests are handled separately by the thread tracker.
+            action = "FYI"
+            reason = "Broadcast message. No outgoing request established."
 
         logger.info(
             "Classified email {} → {} / {} / {} / {}",
@@ -107,7 +129,7 @@ def classify_node(state: EmailState) -> dict:
             "action_label":      action,
             "dept_label":        dept,
             "priority_label":    priority,
-            "reason":            parsed.get("reason", ""),
+            "reason":            reason,
             "status":            "classified",
             "retry_count":       retry_count,
         }
@@ -127,7 +149,7 @@ def classify_node(state: EmailState) -> dict:
                 "email_type_label": "GENERAL",
                 "action_label":     "FYI",
                 "dept_label":       "INTERNAL_PROJECT",
-                "priority_label":   "LOW_PRIORITY",
+                "priority_label":   "STANDARD",
                 "reason":           "Classification failed after max retries.",
             }
         return {"retry_count": new_retry, "status": "pending"}
@@ -142,6 +164,8 @@ def store_node(state: EmailState) -> dict:
     """
     from data.store import upsert_email
     record = {
+        **{k: state[k] for k in ("is_sent", "body", "labels", "unsubscribe_header", "body_preview") if state.get(k) is not None},
+        "classification_mode": "standard",
         "id":               state["id"],
         "thread_id":        state.get("thread_id", ""),
         "subject":          state["subject"],

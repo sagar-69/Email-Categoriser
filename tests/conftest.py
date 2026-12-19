@@ -2,9 +2,20 @@
 Shared pytest fixtures for Inbox Intel test suite.
 """
 
+import os
+from tempfile import TemporaryDirectory
+
 import sqlite3
 import pytest
 from pathlib import Path
+
+# Apply before module collection. Gmail auth has a legacy credential migration
+# on import, so tests must never point at a developer's real token directory.
+_profile = TemporaryDirectory(prefix="inbox-intel-tests-")
+for key, name in (("DB_PATH", "test.db"), ("TOKEN_PATH", "token.json"),
+                  ("TOKENS_DIR", "tokens"), ("CREDENTIALS_PATH", "credentials.json")):
+    os.environ[key] = str(Path(_profile.name) / name)
+
 
 
 @pytest.fixture

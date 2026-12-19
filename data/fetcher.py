@@ -8,6 +8,8 @@ details in a single HTTP round-trip instead of one-by-one.
 
 import base64
 import re
+import json
+from html.parser import HTMLParser
 from datetime import datetime, timezone
 from loguru import logger
 
@@ -15,15 +17,51 @@ from config.settings import MAX_EMAILS_PER_RUN
 from auth.gmail_auth import get_gmail_service
 
 
+class _Text(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.chunks = []
+        self.hidden = 0
+
+    def handle_starttag(self, tag, attrs):
+        if tag in {"script", "style", "head"}:
+            self.hidden += 1
+        if tag in {"br", "p", "div", "tr", "li"}:
+            self.chunks.append("\n")
+
+    def handle_endtag(self, tag):
+        if tag in {"script", "style", "head"}:
+            self.hidden = max(0, self.hidden - 1)
+
+    def handle_data(self, data):
+        if not self.hidden:
+            self.chunks.append(data)
+
+
 def _decode_body(payload: dict) -> str:
-    """Extract a plain-text snippet from the message payload."""
-    if "body" in payload and payload["body"].get("data"):
-        return base64.urlsafe_b64decode(payload["body"]["data"]).decode("utf-8", errors="replace")
-    if "parts" in payload:
-        for part in payload["parts"]:
-            if part.get("mimeType") == "text/plain" and part["body"].get("data"):
-                return base64.urlsafe_b64decode(part["body"]["data"]).decode("utf-8", errors="replace")
-    return ""
+    """Prefer inline text, including nested multipart/alternative. Never render HTML."""
+    def parts(node):
+        if node.get("filename"):
+            return
+        kind = node.get("mimeType", "text/plain")
+        data = node.get("body", {}).get("data")
+        if data and kind in {"text/plain", "text/html"}:
+            try:
+                yield kind, base64.urlsafe_b64decode(data + "===").decode("utf-8", "replace")[:100000]
+            except ValueError:
+                pass
+        for part in node.get("parts", []):
+            yield from parts(part)
+
+    html = ""
+    for kind, value in parts(payload):
+        if kind == "text/plain" and value.strip():
+            return value.strip()
+        if not html:
+            html = value
+    parser = _Text()
+    parser.feed(html)
+    return re.sub(r"\n\s*\n+", "\n\n", "".join(parser.chunks)).strip()
 
 
 def _get_header(headers: list, name: str) -> str:
@@ -73,6 +111,12 @@ def _parse_message(msg: dict) -> dict | None:
             "sender_email": sender_email,
             "snippet":      snippet,
             "body_preview": body_text[:400],
+            "body": body_text,
+            "recipient": _get_header(headers, "To"),
+            "labels": json.dumps(msg.get("labelIds", [])),
+            "is_sent": int("SENT" in msg.get("labelIds", [])),
+            "is_read": int("UNREAD" not in msg.get("labelIds", ["UNREAD"])),
+            "unsubscribe_header": _get_header(headers, "List-Unsubscribe"),
             "received_at":  _received_at(msg, date_str),
         }
     except Exception as exc:

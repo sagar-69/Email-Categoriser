@@ -55,7 +55,7 @@ def gmail_create_draft(
     draft_body = {
         "message": {
             "raw": raw,
-            "threadId": thread_id,
+            **({"threadId": thread_id} if thread_id else {}),
         }
     }
 

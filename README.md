@@ -1,3 +1,14 @@
+# Inbox Intel
+
+[Get started with the current workspace](WORKSPACE.md) · [Desktop installation](desktop/README.md) · [Checks](.github/workflows/checks.yml)
+
+![Inbox Intel in demo mode](screenshots/workspace.png)
+
+The current React workspace includes a local inbox, actionable daily briefing, follow-ups, application tracking, attachment search and an optional Tauri desktop build. Choose **Try the demo inbox** for sample data. The older dashboard reference below predates the new sign-in flow and data model. Follow the guides above for current setup and behavior.
+
+<details>
+<summary>Legacy dashboard documentation</summary>
+
 <div align="center">
 
 <!-- PROJECT LOGO / BANNER -->
@@ -1156,3 +1167,5 @@ If Inbox Intel is useful to you, please consider:
 *Made with ❤️ — because your emails deserve privacy.*
 
 </div>
+
+</details>

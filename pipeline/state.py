@@ -15,6 +15,11 @@ class EmailState(TypedDict):
     sender:         str
     sender_email:   str
     snippet:        str
+    body: str
+    is_sent: int
+    is_read: int
+    labels: str
+    unsubscribe_header: str
     body_preview:   str
     received_at:    str
 
@@ -40,6 +45,7 @@ class EmailState(TypedDict):
     hr_confidence:        Optional[float]    # 0.0 – 1.0
     hr_matched_keywords:  Optional[str]      # JSON array string
     hr_reasoning:         Optional[str]      # LLM explanation
+    _kw_result:           Optional[dict]
     hr_prompt:            Optional[str]      # HR-specific prompt
     hr_raw_response:      Optional[str]      # Raw HR LLM response
 
@@ -48,4 +54,3 @@ class EmailState(TypedDict):
 
     # ── Model selection ──────────────────────────────────────────────────────
     model_name:           Optional[str]      # Override Ollama model for this classification
-

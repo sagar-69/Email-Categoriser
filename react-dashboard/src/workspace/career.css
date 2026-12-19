@@ -1,0 +1,134 @@
+.career {
+  display: grid;
+  gap: 16px;
+  overflow-wrap: anywhere;
+}
+.career p {
+  margin: 5px 0;
+}
+.career-row,
+.career-title,
+.career-actions,
+.career-tabs,
+.career-tools form,
+.career-event,
+.career-list button,
+.career-next,
+.career-detail > div:first-child {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.career-row,
+.career-event,
+.career-detail > div:first-child {
+  justify-content: space-between;
+}
+.career-grid {
+  display: grid;
+  grid-template-columns: minmax(210px, 32%) minmax(0, 1fr);
+  gap: 16px;
+}
+.career-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.career-list button,
+.career-event {
+  width: 100%;
+  text-align: left;
+  justify-content: flex-start;
+  flex-wrap: nowrap;
+  padding: 16px;
+}
+.career-event {
+  margin-top: 10px;
+}
+.career-event svg {
+  margin-left: auto;
+}
+.career-avatar {
+  border-radius: 50%;
+  background: var(--focus);
+  color: var(--accent);
+  width: 35px;
+  height: 35px;
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+.career article,
+.career-empty {
+  padding: 22px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 17px;
+}
+.career-next {
+  color: var(--accent);
+  background: var(--soft);
+  border-radius: 10px;
+  padding: 15px;
+  margin-top: 16px;
+}
+.career article .career-tabs {
+  margin: 20px 0;
+}
+.career .career-tabs button {
+  border-radius: 24px;
+  padding: 7px 12px;
+  font-size: 13px;
+}
+.career-tabs button[aria-pressed='true'],
+.career-primary {
+  background: #047857;
+  color: #fff;
+}
+.career-empty {
+  text-align: center;
+}
+.career-empty svg {
+  margin: 20px auto;
+  color: var(--accent);
+}
+.career-tools h4 {
+  font-size: 16px;
+}
+.career-tools ol {
+  list-style: decimal;
+  padding: 20px;
+}
+.career-tools form {
+  margin: 20px 0;
+}
+.career-offers {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr));
+  gap: 16px;
+}
+.career dt {
+  font-weight: 600;
+  margin-top: 10px;
+}
+.career dl {
+  margin-bottom: 18px;
+}
+.career blockquote {
+  border-left: 3px solid var(--accent);
+  padding-left: 15px;
+  margin-top: 18px;
+}
+.career input[hidden] {
+  display: none;
+}
+@media (max-width: 820px) {
+  .career-grid {
+    grid-template-columns: 1fr;
+  }
+  .career-list {
+    max-height: 230px;
+    overflow: auto;
+  }
+}

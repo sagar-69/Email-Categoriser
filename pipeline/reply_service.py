@@ -24,7 +24,7 @@ import re
 from dataclasses import dataclass
 
 from loguru import logger
-import ollama as ollama_client
+from pipeline import local_qa as ollama_client
 
 from config.settings import OLLAMA_MODEL
 from pipeline.prompts import build_reply_prompt

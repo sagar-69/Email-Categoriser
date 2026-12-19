@@ -82,7 +82,7 @@ def generate_reply_endpoint(
         thread_context = []
 
     # Build email body from available fields
-    email_body = email.get("body_preview") or email.get("snippet") or ""
+    email_body = (email.get("body") or "")[:6000] or email.get("body_preview") or email.get("snippet") or ""
     sender = f"{email.get('sender', '')} <{email.get('sender_email', '')}>"
     category = email.get("dept_label", "INTERNAL_PROJECT")
     model = model_name or OLLAMA_MODEL

@@ -47,15 +47,27 @@ if _ENCRYPTION_KEY:
 
 def _save_token_file(path: Path, data: str) -> None:
     """Save token data to file, encrypting if a key is configured."""
+    path.touch(mode=0o600, exist_ok=True)
+    path.chmod(0o600)
     if _fernet:
         encrypted = _fernet.encrypt(data.encode())
         path.write_bytes(encrypted)
+    elif os.getenv("INBOX_DESKTOP") == "1" or path.read_bytes() == b"keyring:inbox-intel":
+        import keyring
+        keyring.set_password("Inbox Intel", path.name, data)
+        path.write_text("keyring:inbox-intel")
     else:
         path.write_text(data)
 
 
 def _load_token_file(path: Path) -> str:
     """Load token data from file, decrypting if a key is configured."""
+    if path.read_bytes() == b"keyring:inbox-intel":
+        import keyring
+        token = keyring.get_password("Inbox Intel", path.name)
+        if not token:
+            raise RuntimeError("Missing keychain credential. Sign in again.")
+        return token
     if _fernet:
         try:
             encrypted = path.read_bytes()
@@ -74,19 +86,29 @@ TOKENS_DIR.mkdir(parents=True, exist_ok=True)
 LEGACY_TOKEN_PATH = Path(os.getenv("TOKEN_PATH", "~/.inbox-intel/token.json")).expanduser()
 
 # OAuth redirect URI — must match what's configured in Google Cloud Console
-OAUTH_REDIRECT_URI = os.getenv("GOOGLE_REDIRECT_URI", "http://localhost:8000/api/auth/callback")
+OAUTH_REDIRECT_URI = (
+    os.environ["INBOX_DESKTOP_ORIGIN"] + "/api/auth/callback"
+    if os.getenv("INBOX_DESKTOP_ORIGIN")
+    else os.getenv("GOOGLE_REDIRECT_URI", "http://localhost:8000/api/auth/callback")
+)
+
+
+def _account_stem(email: str) -> str:
+    from urllib.parse import quote
+    legacy = email.replace("@", "_at_").replace(".", "_")
+    meta = TOKENS_DIR / f"{legacy}_meta.json"
+    if "/" not in legacy and "\\" not in legacy and meta.exists():
+        if json.loads(meta.read_text()).get("email") == email:
+            return legacy
+    return "account-" + quote(email, safe="")
 
 
 def _token_path_for(email: str) -> Path:
-    """Return the token file path for a given email address."""
-    safe_name = email.replace("@", "_at_").replace(".", "_")
-    return TOKENS_DIR / f"{safe_name}.json"
+    return TOKENS_DIR / f"{_account_stem(email)}.json"
 
 
 def _meta_path_for(email: str) -> Path:
-    """Return the metadata file path for a given email address."""
-    safe_name = email.replace("@", "_at_").replace(".", "_")
-    return TOKENS_DIR / f"{safe_name}_meta.json"
+    return TOKENS_DIR / f"{_account_stem(email)}_meta.json"
 
 
 def _fetch_user_info(creds: Credentials) -> dict:
@@ -161,7 +183,7 @@ def _migrate_legacy_token() -> None:
 _migrate_legacy_token()
 
 
-def get_auth_url() -> str:
+def begin_login():
     """
     Generate and return the Google OAuth2 consent screen URL.
     The user should be redirected to this URL to authorize.
@@ -179,34 +201,17 @@ def get_auth_url() -> str:
             "https://www.googleapis.com/auth/userinfo.profile",
         ],
         redirect_uri=OAUTH_REDIRECT_URI,
+        autogenerate_code_verifier=True,
     )
-    auth_url, _ = flow.authorization_url(
+    auth_url, state = flow.authorization_url(
         access_type="offline",
         prompt="consent",
     )
-    return auth_url
+    return auth_url, state, flow
 
 
-def handle_auth_callback(code: str) -> dict:
-    """
-    Exchange the authorization code for credentials.
-    Fetches the user's email + profile info, saves the token, and returns account info.
-
-    Returns: { "email": str, "name": str, "picture": str }
-    """
-    if not CREDENTIALS_PATH.exists():
-        raise FileNotFoundError(
-            f"credentials.json not found at {CREDENTIALS_PATH}."
-        )
-    flow = Flow.from_client_secrets_file(
-        str(CREDENTIALS_PATH),
-        scopes=GMAIL_SCOPES + [
-            "openid",
-            "https://www.googleapis.com/auth/userinfo.email",
-            "https://www.googleapis.com/auth/userinfo.profile",
-        ],
-        redirect_uri=OAUTH_REDIRECT_URI,
-    )
+def handle_auth_callback(code: str, flow) -> dict:
+    """Finish with the original flow and its PKCE verifier."""
     flow.fetch_token(code=code)
     creds = flow.credentials
 
@@ -311,15 +316,10 @@ def list_authenticated_accounts() -> list[dict]:
     )
     for token_file in token_files:
         try:
-            # Extract email from filename
-            name = token_file.stem  # e.g. "user_at_gmail_com"
-            email = name.replace("_at_", "@").replace("_", ".", 1)
-            parts = email.split("@")
-            if len(parts) == 2:
-                email = parts[0] + "@" + parts[1].replace("_", ".")
-
-            # Load metadata
-            meta = _load_meta(email)
+            meta = json.loads(token_file.with_name(token_file.stem + "_meta.json").read_text())
+            email = meta["email"]
+            if _token_path_for(email) != token_file:
+                continue
             accounts.append({
                 "email": email,
                 "name": meta.get("name", ""),
@@ -336,6 +336,9 @@ def remove_account(email: str) -> bool:
     meta_path = _meta_path_for(email)
     removed = False
     if token_path.exists():
+        if token_path.read_bytes() == b"keyring:inbox-intel":
+            import keyring
+            keyring.delete_password("Inbox Intel", token_path.name)
         token_path.unlink()
         removed = True
     if meta_path.exists():

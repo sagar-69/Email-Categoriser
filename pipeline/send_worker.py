@@ -35,6 +35,7 @@ async def pending_send_worker(poll_interval: float = 1.0) -> None:
             # Import inside loop to avoid circular imports at module load
             from data.store import (
                 get_due_pending_sends,
+                claim_pending_send,
                 mark_pending_send,
                 log_sent_reply,
             )
@@ -47,8 +48,14 @@ async def pending_send_worker(poll_interval: float = 1.0) -> None:
                 gmail_draft_id = item["gmail_draft_id"]
                 owner_email = item.get("owner_email")
 
+                if not claim_pending_send(queue_id):
+                    continue
+                if not owner_email:
+                    mark_pending_send(queue_id, status="failed")
+                    continue
                 try:
-                    message_id = gmail_send_draft(
+                    message_id = await asyncio.to_thread(
+                        gmail_send_draft,
                         gmail_draft_id=gmail_draft_id,
                         owner_email=owner_email,
                     )
